@@ -270,6 +270,54 @@ test('兩個群組的主辦人、參加者和待審資料都由伺服器依活�
   assert.equal((await rpc(hostB, 'reveal', eventB)).length, 2)
 })
 
+test('已核准成員可在抽籤前移除，並且無法再次申請或抽中其願望', async () => {
+  const host = await identity()
+  const players = [await identity(), await identity(), await identity()]
+  const event = await rpc(host, 'save_event', null, '名單管理', future(), 500, '規則', future(), future(2))
+  for (const [index, player] of players.entries()) {
+    await rpc(player, 'apply', event, `參加者 ${index}`, ['ㄅ', 'ㄆ', 'ㄇ'][index], null)
+  }
+  for (const application of (await rpc(host, 'admin', event)).applications) {
+    await rpc(host, 'review_application', event, application.id, true)
+  }
+  const roster = (await rpc(host, 'admin', event)).roster
+  const removed = roster.find(person => person.name === '參加者 0')
+  await deny(rpc(players[0], 'remove_invite', event, removed.id), 'EVENT_UNAVAILABLE')
+  await rpc(host, 'remove_invite', event, removed.id)
+  await rpc(host, 'remove_invite', event, removed.id)
+  await rpc(players[0], 'apply', event, '再次申請', 'ㄉ', null)
+  const view = await rpc(players[0], 'event', event)
+  assert.equal(view.application, 'rejected')
+  assert.equal(view.wish, null)
+  assert.deepEqual((await rpc(players[0], 'home')).joined, [])
+  await deny(rpc(players[0], 'submit', event, 'ㄉ'), 'EVENT_UNAVAILABLE')
+  await rpc(host, 'draw', event)
+  await deny(rpc(host, 'remove_invite', event, roster.find(person => person.name === '參加者 1').id), 'ROSTER_LOCKED')
+  await deny(rpc(players[0], 'result', event), 'RESULT_UNAVAILABLE')
+  assert.equal((await rpc(players[1], 'result', event)).bopomofo, 'ㄇ')
+  assert.equal((await rpc(players[2], 'result', event)).bopomofo, 'ㄆ')
+})
+
+test('主辦人可直接刪除未抽籤活動，相關申請、名單與願望一併移除', async () => {
+  const host = await identity()
+  const approved = await identity()
+  const pending = await identity()
+  const event = await rpc(host, 'save_event', null, '建錯的活動', future(), 500, '規則', future(), future(2))
+  await rpc(approved, 'apply', event, '新成員', 'ㄅ', null)
+  const [application] = (await rpc(host, 'admin', event)).applications
+  await rpc(host, 'review_application', event, application.id, true)
+  await rpc(pending, 'apply', event, '待審成員', 'ㄆ', null)
+  await deny(rpc(approved, 'delete', event), 'EVENT_UNAVAILABLE')
+  await rpc(host, 'delete', event)
+  assert.deepEqual((await rpc(host, 'home')).managed, [])
+  assert.deepEqual((await rpc(approved, 'home')).joined, [])
+  assert.deepEqual((await rpc(pending, 'home')).applications, [])
+  await deny(rpc(approved, 'event', event), 'EVENT_UNAVAILABLE')
+  for (const table of ['invites', 'wishes', 'applications']) {
+    assert.equal((await owner.query('select 1 from santa_private.' + table + ' where event_id = $1', [event])).rowCount, 0)
+  }
+})
+
 test('主辦人可設定注音上限，後端排除分隔空白並於第一次提交後鎖定', async () => {
   assert.equal((await rpc(admin, 'admin', legacyEvent)).wish_limit, 80)
   const { event, people, eventAt, deadline, revealAt } = await eventWith(2)

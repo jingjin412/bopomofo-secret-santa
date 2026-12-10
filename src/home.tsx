@@ -2,12 +2,12 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { CalendarDays, Gift, Hourglass, Link2, Settings2, Snowflake, UsersRound } from 'lucide-react'
 import { rpc, type Home, type ShortEvent } from './api'
 import { formatDate, parseRoute } from './model.mjs'
-import { Loading, Notice, useRemote } from './ui'
+import { Loading, Notice, message, useRemote } from './ui'
 
 const states = { open: '收件中', sealed: '收件已截止', drawn: '已抽籤', closed: '已關閉' }
 
-function ActivityCard({ event, href, status, action }: {
-  event: ShortEvent; href: string; status: string; action: string
+function ActivityCard({ event, href, status, action, extraAction }: {
+  event: ShortEvent; href: string; status: string; action: string; extraAction?: ReactNode
 }) {
   return <li className="home-event">
     <span className="home-event-icon" aria-hidden="true"><Gift size={22} /></span>
@@ -16,7 +16,10 @@ function ActivityCard({ event, href, status, action }: {
       <p><CalendarDays size={15} aria-hidden="true" />{formatDate(event.event_at)}</p>
     </div>
     <span className="home-event-status">{status}</span>
-    <a className="button button-outline button-small" href={href} aria-label={action + ' ' + event.title}>{action}</a>
+    <div className="home-event-actions">
+      <a className="button button-outline button-small" href={href} aria-label={action + ' ' + event.title}>{action}</a>
+      {extraAction}
+    </div>
   </li>
 }
 
@@ -66,6 +69,26 @@ function JoinFromLink() {
 
 export function EventHome() {
   const { data, error, refresh } = useRemote(() => rpc<Home>('home'))
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
+  const [feedback, setFeedback] = useState('')
+
+  async function deleteEvent(event: ShortEvent) {
+    if (deleting || !confirm(`確定永久刪除「${event.title}」？活動資料和邀請連結將無法復原。`)) return
+    setDeleting(true)
+    setDeleteError('')
+    setFeedback('')
+    try {
+      await rpc('delete', { p_event: event.id })
+      await refresh()
+      setFeedback('活動已刪除。')
+    } catch (failure) {
+      setDeleteError(message(failure))
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   if (!data) return <Loading error={error} retry={refresh} />
   const applications = data.applications ?? []
   const summaries = [
@@ -103,8 +126,12 @@ export function EventHome() {
           )}</ul> : <p className="muted">送出參加申請後，可在這裡看審核進度。</p>}
         </ActivitySection>
         <ActivitySection id="home-managed" title="我主辦的活動" icon={<Settings2 aria-hidden="true" />}>
+          <Notice error>{deleteError}</Notice>
+          <Notice>{feedback}</Notice>
           {data.managed.length ? <ul className="home-event-list">{data.managed.map(event =>
-            <ActivityCard key={event.id} event={event} href={'#/admin/' + event.id} status={states[event.state]} action="管理活動" />
+            <ActivityCard key={event.id} event={event} href={'#/admin/' + event.id} status={states[event.state]} action="管理活動"
+              extraAction={event.state !== 'drawn' && <button className="text-button danger-text" type="button"
+                disabled={deleting} aria-label={'刪除 ' + event.title} onClick={() => void deleteEvent(event)}>刪除</button>} />
           )}</ul> : <p className="muted">建立活動後，可在這裡回到主辦人後台。</p>}
         </ActivitySection>
       </div>

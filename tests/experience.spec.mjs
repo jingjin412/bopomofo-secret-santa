@@ -97,10 +97,40 @@ test('真實 OTP、手機注音、申請審核、抽籤、定時揭曉與投影'
   const playerEmail = 'player-' + seed + '@example.com'
   const used = new Set()
   let event
+  let cleanupEvent
   await db.connect()
   try {
     const hostToken = await login(hostPage, '/', hostEmail, used)
     await expect(hostPage.getByRole('heading', { name: '我的聖誕活動' })).toBeVisible()
+    const fixtureTime = new Date(Date.now() + 15 * 60000).toISOString()
+    const disposable = await rpc('save_event', {
+      p_event: null, p_title: '建錯的測試活動', p_event_at: fixtureTime, p_budget: 500,
+      p_rules: '測試規則', p_deadline: fixtureTime, p_reveal_at: fixtureTime,
+    }, hostToken)
+    expect(disposable.ok).toBe(true)
+    cleanupEvent = disposable.body
+    const cleanupArgs = { p_event: cleanupEvent }
+    expect((await rpc('apply', {
+      ...cleanupArgs, p_name: '測試成員', p_wish: 'ㄅ', p_passphrase: null,
+    }, hostToken)).ok).toBe(true)
+    const [application] = (await rpc('admin', cleanupArgs, hostToken)).body.applications
+    expect((await rpc('review_application', {
+      ...cleanupArgs, p_application: application.id, p_approve: true,
+    }, hostToken)).ok).toBe(true)
+    await hostPage.goto('/#/admin/' + cleanupEvent)
+    hostPage.once('dialog', dialog => dialog.accept())
+    await hostPage.getByRole('button', { name: '移除 測試成員' }).click()
+    await expect(hostPage.getByRole('button', { name: '移除 測試成員' })).toHaveCount(0)
+    await hostPage.getByRole('link', { name: '我的活動', exact: true }).click()
+    const deleteButton = hostPage.getByRole('button', { name: '刪除 建錯的測試活動' })
+    hostPage.once('dialog', dialog => dialog.dismiss())
+    await deleteButton.click()
+    await expect(deleteButton).toBeVisible()
+    hostPage.once('dialog', dialog => dialog.accept())
+    await deleteButton.click()
+    await expect(hostPage.getByText('活動已刪除。')).toBeVisible()
+    await expect(deleteButton).toHaveCount(0)
+    cleanupEvent = undefined
     await hostPage.getByRole('link', { name: '建立活動' }).click()
     await hostPage.getByLabel('活動名稱').fill('實驗室聖誕交換')
     const future = taipeiInput(new Date(Date.now() + 15 * 60000).toISOString())
@@ -270,7 +300,8 @@ test('真實 OTP、手機注音、申請審核、抽籤、定時揭曉與投影'
   } finally {
     await hostContext.close()
     await phone.close()
-    if (event) await db.query('delete from santa_private.events where id = $1 and owner_id = (select id from auth.users where email = $2)', [event, hostEmail])
+    await db.query('delete from santa_private.events where id = any($1::uuid[]) and owner_id = (select id from auth.users where email = $2)',
+      [[event, cleanupEvent].filter(Boolean), hostEmail])
     await db.query('delete from auth.users where email = any($1)', [[hostEmail, playerEmail]])
     await db.end()
   }

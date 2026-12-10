@@ -143,6 +143,8 @@ svg { flex-shrink: 0; }
 .home-event-status { color: #4b583e; background: #e9eadc; font-weight: 700; font-size: .8rem; border-radius: 99px;
   padding: .22rem .5rem; white-space: nowrap; }
 .home-event .button { font-size: .86rem; white-space: nowrap; }
+.home-event-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .35rem; }
+.home-event-actions .text-button { min-height: 36px; padding-inline: .4rem; white-space: nowrap; }
 .home-invite { color: #fff4dc; border-color: #dfb98a;
   background: radial-gradient(ellipse at top left, #395641, #142c21 80%); }
 .home-invite h2 { margin-top: .55rem; }
@@ -157,7 +159,7 @@ svg { flex-shrink: 0; }
 }
 @media (max-width: 510px) {
   .home-event { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .home-event .button { grid-column: 2 / -1; justify-self: end; }
+  .home-event-actions { grid-column: 2 / -1; justify-self: end; }
 }
 
 .button { display: inline-flex; gap: .5rem; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 99px; padding: .65rem 1.17rem; min-height: 44px; font-weight: 700; line-height: 1.25; text-decoration: none; transition: background .18s ease, transform .18s ease, box-shadow .18s ease; }

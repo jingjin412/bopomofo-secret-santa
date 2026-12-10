@@ -326,12 +326,16 @@ export function AdminPage({ id, email }: { id: string; email?: string }) {
         <progress max={event.roster.length || 1} value={submitted} aria-label="名單提交進度" />
         {!!event.roster.length && <div className="table-wrap" tabIndex={0} role="region" aria-label="參加者名單">
             <table><thead><tr><th>姓名或暱稱</th>{!event.approval_required && <th>電子郵件</th>}
-              <th>提交狀態</th>{!event.approval_required && editableRoster && <th>操作</th>}</tr></thead>
+              <th>提交狀態</th>{editableRoster && <th>操作</th>}</tr></thead>
             <tbody>{event.roster.map(person => <tr key={person.id}><td>{person.name ?? '尚未加入'}</td>
                 {!event.approval_required && <td>{person.email}</td>}<td>{person.submitted ? '已提交' : '未提交'}</td>
-                {!event.approval_required && editableRoster && <td>{!person.submitted && <button className="text-button danger-text" type="button"
-                disabled={busy} aria-label={'移除 ' + person.email}
-                onClick={() => void act('remove_invite', { p_invite: person.id }, '已移除邀請。')}>移除</button>}</td>}
+                {editableRoster && <td>{(event.approval_required || !person.submitted) &&
+                  <button className="text-button danger-text" type="button" disabled={busy}
+                    aria-label={'移除 ' + (person.name ?? person.email ?? '參加者')}
+                    onClick={() => {
+                      const warning = person.submitted ? '確定移除這位參加者？已提交的願望也會一併刪除。' : '確定移除這筆邀請？'
+                      if (confirm(warning)) void act('remove_invite', { p_invite: person.id }, '已移除名單。')
+                    }}>移除</button>}</td>}
             </tr>)}</tbody>
           </table>
         </div>}
