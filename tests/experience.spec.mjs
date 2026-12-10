@@ -58,7 +58,7 @@ test('訪客首頁、無效邀請與匿名 API', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: /今年聖誕/ })).toBeVisible()
   await page.getByRole('button', { name: '登入交換禮物' }).click()
-  await expect(page.getByLabel('電子郵件', { exact: true })).toBeFocused()
+  await expect(page.getByRole('button', { name: '使用 Google 帳戶登入' })).toBeFocused()
   await page.goto('/#/event/not-an-event')
   await expect(page.getByRole('heading', { name: '活動連結無效' })).toBeVisible()
   const event = randomUUID()
@@ -66,6 +66,24 @@ test('訪客首頁、無效邀請與匿名 API', async ({ page }) => {
   await expect(page.getByRole('heading', { name: '登入以開啟邀請' })).toBeVisible()
   expect((await rpc('reveal', { p_event: event })).ok).toBe(false)
   expect((await rpc('event', { p_event: event })).ok).toBe(false)
+})
+
+test('Google 登入送出 PKCE 並在取消後返回原邀請連結', async ({ page, baseURL }) => {
+  const invitation = '#/event/' + randomUUID()
+  await page.goto('/' + invitation)
+  const authorization = page.waitForRequest(request => new URL(request.url()).pathname === '/auth/v1/authorize')
+  await page.getByRole('button', { name: '使用 Google 帳戶登入' }).click()
+  const redirect = new URL((await authorization).url())
+  expect(redirect.searchParams.get('provider')).toBe('google')
+  expect(redirect.searchParams.get('code_challenge_method')?.toLowerCase()).toBe('s256')
+  expect(redirect.searchParams.get('code_challenge')).toBeTruthy()
+  expect(redirect.searchParams.get('redirect_to')).toBe(baseURL + '/')
+  await page.waitForURL(url => url.pathname === '/auth/v1/authorize')
+  await page.goto('/?error=access_denied&error_description=provider-detail')
+  await expect(page.getByRole('heading', { name: '登入以開啟邀請' })).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('Google 登入未完成')
+  expect(new URL(page.url()).hash).toBe(invitation)
+  expect(new URL(page.url()).search).toBe('')
 })
 
 test('真實 OTP、手機注音、申請審核、抽籤、定時揭曉與投影', async ({ browser, baseURL }) => {
@@ -141,6 +159,10 @@ test('真實 OTP、手機注音、申請審核、抽籤、定時揭曉與投影'
     await wish.fill('ㄏ　ㄕㄕ')
     await phonePage.getByRole('button', { name: '送出參加申請' }).tap()
     await expect(phonePage.getByRole('heading', { name: '等待主辦人核准' })).toBeVisible()
+    await phonePage.goto('/')
+    await expect(phonePage.getByRole('heading', { name: '我的聖誕活動' })).toBeVisible()
+    await expect(phonePage.getByRole('link', { name: '查看申請 實驗室聖誕交換' })).toBeVisible()
+    expect(await phonePage.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(phonePage.viewportSize().width)
     expect((await rpc('result', args, playerToken)).ok).toBe(false)
     const pending = (await rpc('admin', args, hostToken)).body
     expect(pending.roster).toEqual([])
@@ -151,6 +173,7 @@ test('真實 OTP、手機注音、申請審核、抽籤、定時揭曉與投影'
     await hostPage.getByRole('button', { name: '核准 小鹿', exact: true }).click()
     await expect(hostPage.getByText('2／2 人已提交')).toBeVisible()
     await phonePage.reload()
+    await phonePage.getByRole('link', { name: '進入活動 實驗室聖誕交換' }).tap()
     await expect(phonePage.getByText('你的願望已提交')).toBeVisible()
     expect(await phonePage.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(phonePage.viewportSize().width)
     const playerView = await rpc('event', args, playerToken)
@@ -163,9 +186,21 @@ test('真實 OTP、手機注音、申請審核、抽籤、定時揭曉與投影'
     await hostPage.getByText('編輯活動設定').click()
     await expect(wishLimit).toHaveValue('4')
     await expect(wishLimit).toHaveAttribute('readonly', '')
-    hostPage.once('dialog', dialog => dialog.accept())
+    const concurrentDraws = []
+    hostPage.once('dialog', dialog => {
+      concurrentDraws.push(rpc('draw', args, hostToken), rpc('draw', args, hostToken))
+      return dialog.accept()
+    })
     await hostPage.getByRole('button', { name: '啟動抽籤' }).click()
     await expect(hostPage.getByRole('heading', { name: '配對名單已封存' })).toBeVisible()
+    for (const draw of await Promise.all(concurrentDraws)) expect(draw.ok).toBe(true)
+    const readDraw = () => db.query(`
+      select e.drawn_at, count(a.giver_id)::integer as assignments
+      from santa_private.events e left join santa_private.assignments a on a.event_id = e.id
+      where e.id = $1 group by e.id
+    `, [event])
+    const firstDraw = (await readDraw()).rows[0]
+    expect(firstDraw.assignments).toBe(2)
     await hostPage.clock.setFixedTime(new Date(Date.now() + 3 * 86400000))
     await expect(hostPage.getByRole('button', { name: '揭開聖誕秘密' })).toHaveCount(0)
     expect((await rpc('reveal', args, hostToken)).body.message).toBe('REVEAL_LOCKED')
@@ -183,6 +218,7 @@ test('真實 OTP、手機注音、申請審核、抽籤、定時揭曉與投影'
     expect(blockedTable.ok).toBe(false)
     expect((await rpc('result', { ...args, p_giver: randomUUID() }, playerToken)).ok).toBe(false)
     expect((await rpc('draw', args, hostToken)).ok).toBe(true)
+    expect((await readDraw()).rows[0]).toEqual(firstDraw)
     const personal = (await rpc('result', args, playerToken)).body
     expect(personal.bopomofo).toBe('ㄅㄨㄅ')
     expect(personal.budget).toEqual({ min: 500, max: 1000 })

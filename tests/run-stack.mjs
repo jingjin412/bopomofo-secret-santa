@@ -18,7 +18,7 @@ if (!key) throw Error('本機 Supabase 未提供公開 API 金鑰。')
 const run = spawnSync(process.execPath, ['./node_modules/@playwright/test/cli.js', 'test', ...process.argv.slice(2)], {
   stdio: 'inherit',
   env: {
-    ...process.env, VITE_SUPABASE_URL: values.API_URL, VITE_SUPABASE_PUBLISHABLE_KEY: key,
+    ...process.env, VITE_SUPABASE_URL: values.API_URL, VITE_SUPABASE_PUBLISHABLE_KEY: key, VITE_DEV_EMAIL_LOGIN: 'true',
     TEST_DATABASE_URL: values.DB_URL, TEST_MAIL_URL: mail,
   },
 })

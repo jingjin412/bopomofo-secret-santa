@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { googleCallback, parseRoute } from './model.mjs'
 
 const url = import.meta.env.VITE_SUPABASE_URL?.trim()
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
@@ -6,12 +7,51 @@ export const client = url && key ? createClient(url, key, {
   auth: { detectSessionInUrl: false, flowType: 'pkce' },
   global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) },
 }) : null
+export const devEmailLogin = import.meta.env.DEV && import.meta.env.VITE_DEV_EMAIL_LOGIN === 'true'
+  && !!url && ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname)
+
+const googleReturnKey = 'santa:google-return'
+
+export async function signInWithGoogle() {
+  if (!client) throw new Error('網站尚未設定 Supabase 連線。')
+  const hash = window.location.hash
+  sessionStorage.setItem(googleReturnKey, parseRoute(hash).page === 'invalid' ? '#/' : hash || '#/')
+  const redirect = new URL(window.location.href)
+  redirect.search = ''
+  redirect.hash = ''
+  const { error } = await client.auth.signInWithOAuth({
+    provider: 'google', options: { redirectTo: redirect.href, queryParams: { prompt: 'select_account' } },
+  })
+  if (error) {
+    sessionStorage.removeItem(googleReturnKey)
+    throw new Error('目前無法開啟 Google 登入，請稍後再試。')
+  }
+}
+
+export function takeGoogleCallback() {
+  const current = new URL(window.location.href)
+  const initial = googleCallback(current, null)
+  if (!initial) return null
+  let saved: string | null = null
+  try {
+    saved = sessionStorage.getItem(googleReturnKey)
+    sessionStorage.removeItem(googleReturnKey)
+  } catch {
+    // The callback can still recover a session if only the return route was lost.
+  }
+  const callback = googleCallback(current, saved) ?? initial
+  window.history.replaceState(window.history.state, '', current.origin + callback.location)
+  return callback
+}
 
 export type State = 'open' | 'sealed' | 'drawn' | 'closed'
 export type Budget = { min: number; max: number }
 export type Settings = { title: string; event_at: string; budget: Budget; rules: string; deadline: string; wish_limit: number }
-type ShortEvent = Pick<Settings, 'title' | 'event_at'> & { id: string; state: State }
-export type Home = { can_create: boolean; managed: ShortEvent[]; joined: ShortEvent[] }
+export type ShortEvent = Pick<Settings, 'title' | 'event_at'> & { id: string; state: State }
+export type Home = {
+  can_create: boolean; managed: ShortEvent[]; joined: ShortEvent[]
+  applications: (ShortEvent & { status: 'pending' | 'rejected' })[]
+}
 export type Participant = Settings & {
   state: State; name: string | null; wish: string | null; expected: number; submitted: number
   application?: 'new' | 'pending' | 'rejected'

@@ -1,15 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Session } from '@supabase/supabase-js'
-import { Gift, LockKeyhole, Mail, Snowflake, TreePine, UserRound } from 'lucide-react'
-import { client, rpc, type Home } from './api'
+import { Gift, LockKeyhole, Snowflake, TreePine, UserRound } from 'lucide-react'
+import { client, devEmailLogin, signInWithGoogle, takeGoogleCallback } from './api'
 import { AdminPage, CreatePage, StagePage } from './organizer'
 import { ParticipantPage } from './participant'
-import { formatDate, parseRoute } from './model.mjs'
-import { Loading, Notice, PageBanner, useRemote } from './ui'
+import { parseRoute } from './model.mjs'
+import { Loading, Notice, PageBanner } from './ui'
+import { EventHome } from './home'
+import googleLogo from './assets/google-g.png'
 import './styles.css'
 
-function SignIn({ invite }: { invite: boolean }) {
+function DevelopmentEmailLogin() {
   const [email, setEmail] = useState('')
   const [token, setToken] = useState('')
   const [sent, setSent] = useState(false)
@@ -51,11 +53,8 @@ function SignIn({ invite }: { invite: boolean }) {
     }
   }
 
-  return <section className="paper login-panel" id="login">
-    <div className="icon-tile"><Mail aria-hidden="true" /></div>
-    <h2>{invite ? '登入以開啟邀請' : '登入交換禮物'}</h2>
-    <p className="muted">{invite ? '請先用電子郵件驗證身分，再開啟這場活動。' : '輸入電子郵件，我們會寄送一次性驗證碼。'}</p>
-    {!client && <Notice error>網站尚未設定 Supabase 連線。</Notice>}
+  return <div className="dev-email-login">
+    <p className="muted">本機開發用 Email 登入</p>
     <form onSubmit={submit} className="form-stack">
       <label>電子郵件
         <input autoComplete="email" type="email" required maxLength={254} value={email} readOnly={sent}
@@ -76,11 +75,39 @@ function SignIn({ invite }: { invite: boolean }) {
           onClick={() => { setSent(false); setToken(''); setError(''); setFeedback('') }}>更換電子郵件</button>
       </div>}
     </form>
+  </div>
+}
+
+function SignIn({ invite }: { invite: boolean }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function signIn() {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await signInWithGoogle()
+    } catch {
+      setError('目前無法開啟 Google 登入，請稍後再試。')
+      setBusy(false)
+    }
+  }
+
+  return <section className="paper login-panel" id="login">
+    <div className="icon-tile"><UserRound aria-hidden="true" /></div>
+    <h2>{invite ? '登入以開啟邀請' : '登入交換禮物'}</h2>
+    <p className="muted">{invite ? '登入後會回到這場活動。' : '使用 Google 帳戶建立活動、報名及查看任務。'}</p>
+    {!client && <Notice error>網站尚未設定 Supabase 連線。</Notice>}
+    <button id="google-login" type="button" className="button google-login" disabled={!client || busy}
+      onClick={() => void signIn()}><img src={googleLogo} alt="" />使用 Google 帳戶登入</button>
+    <Notice error>{error}</Notice>
+    {devEmailLogin && <DevelopmentEmailLogin />}
   </section>
 }
 
 function openLogin() {
-  document.querySelector<HTMLInputElement>('#login input')?.focus({ preventScroll: true })
+  document.querySelector<HTMLButtonElement>('#google-login')?.focus({ preventScroll: true })
   document.querySelector('#login')?.scrollIntoView({ block: 'center' })
 }
 
@@ -112,35 +139,31 @@ function Landing() {
   </>
 }
 
-function EventHome() {
-  const { data, error, refresh } = useRemote(() => rpc<Home>('home'))
-  if (!data) return <Loading error={error} retry={refresh} />
-  return <>
-    <PageBanner title="我的聖誕活動" />
-      <div className="stack">
-      <section className="paper">
-        <h2>我參加的活動</h2>
-        {data.joined.length ? <div className="event-list">{data.joined.map(event =>
-          <a key={event.id} href={'#/event/' + event.id}><strong>{event.title}</strong><span>{formatDate(event.event_at)}</span></a>
-      )}</div> : <p className="muted">收到活動連結後，從該連結報名或查看審核進度。</p>}
-      </section>
-      {(data.can_create || !!data.managed.length) && <section className="paper">
-        <div className="section-heading"><h2>活動管理</h2>
-          {data.can_create && <a className="button button-primary" href="#/admin/new">建立活動</a>}
-        </div>
-        {!!data.managed.length && <div className="event-list">{data.managed.map(event =>
-          <a key={event.id} href={'#/admin/' + event.id}><strong>{event.title}</strong>
-            <span>{event.state === 'closed' ? '已關閉' : formatDate(event.event_at)}</span></a>
-        )}</div>}
-      </section>}
-    </div>
-  </>
-}
+const googleReturn = takeGoogleCallback()
 
 function App() {
   const [session, setSession] = useState<Session | null | undefined>(client ? undefined : null)
   const [route, setRoute] = useState(() => parseRoute(location.hash))
   const [signoutError, setSignoutError] = useState('')
+  const [oauthPending, setOauthPending] = useState(!!googleReturn?.code)
+  const [oauthError, setOauthError] = useState(googleReturn && !googleReturn.code ? 'Google 登入未完成，請再試一次。' : '')
+
+  useEffect(() => {
+    const code = googleReturn?.code
+    if (!code) return
+    async function completeSignIn(authCode: string) {
+      try {
+        const answer = await client?.auth.exchangeCodeForSession(authCode)
+        if (!answer?.data.session || answer.error) throw new Error('OAuth session unavailable')
+        setSession(answer.data.session)
+      } catch {
+        setOauthError('Google 登入未完成，請再試一次。')
+      } finally {
+        setOauthPending(false)
+      }
+    }
+    void completeSignIn(code)
+  }, [])
 
   useEffect(() => {
     const update = () => {
@@ -165,7 +188,7 @@ function App() {
   if (route.page === 'invalid') body = <section className="paper compact">
     <h1>活動連結無效</h1><p>請向主辦人確認活動連結。</p><a className="button button-outline" href="#/">回到首頁</a>
   </section>
-  else if (session === undefined) body = <Loading />
+  else if (session === undefined || oauthPending) body = <Loading />
   else if (!session) body = route.page === 'home' ? <Landing /> : <>
     <PageBanner title={route.page === 'event' ? '你收到一份聖誕邀請' : '注定是你'} />
     <SignIn key={route.page + route.id} invite={route.page === 'event'} />
@@ -191,7 +214,7 @@ function App() {
       </nav>
     </header>}
     <main className={projection ? 'projection-main' : 'shell main-content'} key={session?.user.id + ':' + route.page + ':' + route.id}>
-      <Notice error>{signoutError}</Notice>{body}
+      <Notice error>{signoutError || oauthError}</Notice>{body}
     </main>
     {!projection && <footer className="site-footer">
       <TreePine aria-hidden="true" className="footer-tree left-tree" />

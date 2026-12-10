@@ -60,3 +60,17 @@ export function parseRoute(hash) {
   const match = /^#\/(event|admin|stage)\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.exec(hash)
   return match ? { page: match[1].toLowerCase(), id: match[2].toLowerCase() } : { page: 'invalid' }
 }
+
+/**
+ * @param {URL} url
+ * @param {string | null} savedHash
+ */
+export function googleCallback(url, savedHash) {
+  const code = url.searchParams.get('code')
+  const fragment = new URLSearchParams(url.hash.slice(1))
+  const failed = ['error', 'error_code', 'error_description'].some(key =>
+    url.searchParams.has(key) || fragment.has(key)) || fragment.has('access_token')
+  if (!url.searchParams.has('code') && !failed) return null
+  const hash = savedHash && parseRoute(savedHash).page !== 'invalid' ? savedHash : '#/'
+  return { code: failed ? null : code, location: url.pathname + hash }
+}

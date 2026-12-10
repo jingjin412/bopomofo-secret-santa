@@ -101,6 +101,11 @@ svg { flex-shrink: 0; }
 .landing-body .login-panel .text-button { color: #ffe4ae; }
 .login-panel h2 { margin-top: .55rem; }
 .login-panel form { margin-top: .95rem; }
+.login-panel .google-login { margin: .95rem 0 .45rem; min-height: 42px; background: #fff; color: #1f1f1f;
+  border: 1px solid #747775; font-family: Arial, "Noto Sans TC", sans-serif; font-weight: 600; }
+.google-login img { width: 20px; height: 20px; object-fit: contain; }
+.login-panel .google-login:not(:disabled):hover { background: #f0f4fc; }
+.dev-email-login { margin-top: .9rem; padding-top: .8rem; border-top: 1px solid #d1aa774d; }
 .icon-tile { width: 41px; height: 41px; display: grid; place-items: center; border-radius: 10px; background: #eee3cd; color: #754e26; }
 .muted { color: var(--muted); }
 .section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .55rem; margin-bottom: .75rem; }
@@ -110,6 +115,50 @@ svg { flex-shrink: 0; }
 .event-list a:hover { border-color: #b48b59; background: #f8ead8; }
 .event-list strong { overflow-wrap: anywhere; }
 .event-list span { color: var(--muted); }
+.home-banner { min-height: 248px; }
+.home-banner .page-banner-inner { padding-bottom: 3.65rem; }
+.home-banner .button { margin-top: 1rem; }
+.home-summary { position: relative; width: min(100%, 1050px); margin: -1.65rem auto 1.35rem;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
+.home-summary button { display: grid; grid-template-columns: auto 1fr; gap: .28rem .55rem; align-items: center;
+  text-align: start; color: var(--pine); border: 1px solid #fffaf1; border-radius: 16px; padding: .85rem 1rem;
+  background: linear-gradient(145deg, #fffaf1, #f5e5ce); box-shadow: var(--shadow); }
+.home-summary button:hover { border-color: #c39a63; }
+.home-summary button svg { color: #93622d; }
+.home-summary button strong { grid-column: 2; font: 800 clamp(1.45rem, 3.5vw, 2.2rem)/1 var(--serif); }
+.home-summary button span { font-weight: 750; }
+.home-layout { max-width: 1050px; margin-inline: auto; display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(265px, 1fr); align-items: start; gap: 1rem; }
+.home-lists { display: grid; gap: .9rem; min-width: 0; }
+.home-section { scroll-margin-top: 1rem; padding: clamp(1rem, 2.7vw, 1.55rem); }
+.home-section h2 { display: flex; align-items: center; gap: .55rem; }
+.home-section h2 svg { color: #956430; width: 22px; }
+.home-event-list { display: grid; gap: .5rem; margin-top: .75rem; }
+.home-event { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center; gap: .52rem; padding: .65rem; border-radius: 11px; border: 1px solid #ead8bf; background: #fffbf6; }
+.home-event-icon { width: 42px; height: 42px; display: grid; place-items: center; background: #efe0ca;
+  color: #8e5d2e; border-radius: 10px; }
+.home-event-copy h3 { font-size: 1.12rem; }
+.home-event-copy p { display: flex; align-items: center; gap: .3rem; color: var(--muted); font-size: .87rem; }
+.home-event-status { color: #4b583e; background: #e9eadc; font-weight: 700; font-size: .8rem; border-radius: 99px;
+  padding: .22rem .5rem; white-space: nowrap; }
+.home-event .button { font-size: .86rem; white-space: nowrap; }
+.home-invite { color: #fff4dc; border-color: #dfb98a;
+  background: radial-gradient(ellipse at top left, #395641, #142c21 80%); }
+.home-invite h2 { margin-top: .55rem; }
+.home-invite p { color: #f5e8d0; }
+.home-invite input { background: #fff9ee; }
+.home-invite .notice-error { color: #732a30; }
+@media (max-width: 760px) {
+  .home-layout { grid-template-columns: 1fr; }
+  .home-summary { gap: .35rem; }
+  .home-summary button { padding: .6rem .4rem; justify-items: center; grid-template-columns: 1fr; text-align: center; font-size: .84rem; }
+  .home-summary button strong { grid-column: 1; }
+}
+@media (max-width: 510px) {
+  .home-event { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .home-event .button { grid-column: 2 / -1; justify-self: end; }
+}
 
 .button { display: inline-flex; gap: .5rem; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 99px; padding: .65rem 1.17rem; min-height: 44px; font-weight: 700; line-height: 1.25; text-decoration: none; transition: background .18s ease, transform .18s ease, box-shadow .18s ease; }
 .button:not(:disabled):active { transform: translateY(1px); }

@@ -220,6 +220,56 @@ test('新活動可自行建立，正確密語仍須審核；待審和拒絕都�
   await deny(rpc(organizer, 'review_application', event, idOf('丁'), true), 'SUBMISSIONS_CLOSED')
 })
 
+test('兩個群組的主辦人、參加者和待審資料都由伺服器依活動與帳號隔離', async () => {
+  const hostB = await identity()
+  const playerA = await identity()
+  const playerB = await identity()
+  const date = future()
+  const reveal = future(2)
+  const create = (host, title) => rpc(host, 'save_event', null, title, date, 500, '規則', date, reveal)
+  const eventA = await create(admin, '甲組')
+  const eventB = await create(hostB, '乙組')
+  await rpc(playerA, 'apply', eventA, '甲組成員', 'ㄅ', null)
+  await rpc(playerB, 'apply', eventB, '乙組成員', 'ㄆ', null)
+  await rpc(hostB, 'apply', eventB, '乙組主辦', 'ㄇ', null)
+  const a = await rpc(admin, 'admin', eventA)
+  const b = await rpc(hostB, 'admin', eventB)
+
+  assert.deepEqual((await rpc(playerA, 'home')).applications.map(event => event.id), [eventA])
+  assert.deepEqual((await rpc(playerB, 'home')).applications.map(event => event.id), [eventB])
+  assert.ok(!(await rpc(admin, 'home')).managed.some(event => event.id === eventB))
+  assert.deepEqual(a.applications.map(application => application.name), ['甲組成員'])
+  assert.ok(b.applications.every(application => Object.keys(application).length === 3 && !('bopomofo' in application)))
+  for (const actor of [admin, playerA]) {
+    await deny(rpc(actor, 'admin', eventB), 'EVENT_UNAVAILABLE')
+    await deny(rpc(actor, 'review_application', eventB, b.applications[0].id, true), 'EVENT_UNAVAILABLE')
+    await deny(rpc(actor, 'draw', eventB), 'EVENT_UNAVAILABLE')
+    await deny(rpc(actor, 'advance_reveal', eventB, null), 'EVENT_UNAVAILABLE')
+    await deny(rpc(actor, 'reveal_history', eventB), 'EVENT_UNAVAILABLE')
+  }
+  const unrelatedEvent = await rpc(playerA, 'event', eventB)
+  assert.equal(unrelatedEvent.application, 'new')
+  assert.equal(unrelatedEvent.name, null)
+  assert.equal(unrelatedEvent.wish, null)
+  assert.equal(unrelatedEvent.submitted, 0)
+
+  // A request ID belongs to a single event even when another host supplies it.
+  await rpc(admin, 'review_application', eventA, b.applications[0].id, true)
+  assert.equal((await rpc(admin, 'admin', eventA)).roster.length, 0)
+  for (const application of b.applications) {
+    await rpc(hostB, 'review_application', eventB, application.id, true)
+  }
+  await rpc(hostB, 'draw', eventB)
+  await deny(rpc(hostB, 'reveal', eventB), 'REVEAL_LOCKED')
+  await deny(rpc(playerB, 'reveal', eventB), 'EVENT_UNAVAILABLE')
+  await deny(rpc(playerA, 'result', eventB), 'RESULT_UNAVAILABLE')
+  assert.equal((await rpc(playerB, 'result', eventB)).bopomofo, 'ㄇ')
+  await rpc(hostB, 'advance_reveal', eventB, null)
+  await deny(rpc(admin, 'reveal', eventB), 'EVENT_UNAVAILABLE')
+  await deny(rpc(playerA, 'result', eventB), 'RESULT_UNAVAILABLE')
+  assert.equal((await rpc(hostB, 'reveal', eventB)).length, 2)
+})
+
 test('主辦人可設定注音上限，後端排除分隔空白並於第一次提交後鎖定', async () => {
   assert.equal((await rpc(admin, 'admin', legacyEvent)).wish_limit, 80)
   const { event, people, eventAt, deadline, revealAt } = await eventWith(2)
