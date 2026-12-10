@@ -109,7 +109,7 @@ test('真實 OTP、手機注音、申請審核、抽籤、定時揭曉與投影'
     }
     await expect(hostPage.getByLabel('禮物預算下限（新台幣）')).toHaveValue('500')
     await expect(hostPage.getByLabel('禮物預算上限（新台幣）')).toHaveValue('1000')
-    await expect(hostPage.getByLabel('活動規則')).toHaveValue(/熱門禮物可能先被其他人選走/)
+    await expect(hostPage.getByLabel('活動規則')).toHaveValue('抽籤後，請依照抽中的注音線索和活動預算準備一份禮物。')
     const wishLimit = hostPage.getByLabel('每份願望最多幾個注音')
     await expect(wishLimit).toHaveValue(String(defaultWishLimit))
     await wishLimit.fill('4')
@@ -230,7 +230,7 @@ test('真實 OTP、手機注音、申請審核、抽籤、定時揭曉與投影'
     await phonePage.getByRole('button', { name: '拆開我的神祕任務' }).tap()
     await expect(phonePage.getByLabel('抽中的注音願望')).toHaveText('ㄅㄨㄅ')
     await expect(phonePage.getByText('NT$ 500–1,000')).toBeVisible()
-    await expect(phonePage.getByText(/熱門禮物可能先被其他人選走/)).toBeVisible()
+    await expect(phonePage.getByText('抽籤後，請依照抽中的注音線索和活動預算準備一份禮物。')).toBeVisible()
     await expect(phonePage.getByText('松鼠')).toHaveCount(0)
     await phonePage.getByRole('button', { name: '登出' }).tap()
     await expect(phonePage.getByRole('heading', { name: '登入以開啟邀請' })).toBeVisible()

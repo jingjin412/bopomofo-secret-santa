@@ -4,10 +4,7 @@ export const defaultBudget = { min: 500, max: 1000 }
 export const defaultWishLimit = 6
 export const maxWishSymbols = 80
 export const maxWishInputLength = 240
-export const defaultRules = [
-  '抽籤後，請依照抽中的注音線索和活動預算準備一份禮物。',
-  '交換當天由大家在現場選禮物。熱門禮物可能先被其他人選走，所以你最後帶走的禮物可能和自己的願望不同。',
-].join('\n\n')
+export const defaultRules = '抽籤後，請依照抽中的注音線索和活動預算準備一份禮物。'
 
 /** @param {{ min: number, max: number }} budget */
 export function formatBudget({ min, max }) {
