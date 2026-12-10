@@ -113,10 +113,20 @@ test('真實 OTP、手機注音、申請審核、抽籤、定時揭曉與投影'
     expect((await rpc('apply', {
       ...cleanupArgs, p_name: '測試成員', p_wish: 'ㄅ', p_passphrase: null,
     }, hostToken)).ok).toBe(true)
-    const [application] = (await rpc('admin', cleanupArgs, hostToken)).body.applications
-    expect((await rpc('review_application', {
-      ...cleanupArgs, p_application: application.id, p_approve: true,
-    }, hostToken)).ok).toBe(true)
+    const playerToken = await login(phonePage, '/#/event/' + cleanupEvent, playerEmail, used)
+    expect((await rpc('apply', {
+      ...cleanupArgs, p_name: '測試手機', p_wish: 'ㄆ', p_passphrase: null,
+    }, playerToken)).ok).toBe(true)
+    const { applications } = (await rpc('admin', cleanupArgs, hostToken)).body
+    for (const application of applications) {
+      expect((await rpc('review_application', {
+        ...cleanupArgs, p_application: application.id, p_approve: true,
+      }, hostToken)).ok).toBe(true)
+    }
+    await phonePage.clock.install()
+    await phonePage.goto('/')
+    const joinedEvent = phonePage.getByRole('link', { name: '進入活動 建錯的測試活動' })
+    await expect(joinedEvent).toBeVisible()
     await hostPage.goto('/#/admin/' + cleanupEvent)
     hostPage.once('dialog', dialog => dialog.accept())
     await hostPage.getByRole('button', { name: '移除 測試成員' }).click()
@@ -130,6 +140,9 @@ test('真實 OTP、手機注音、申請審核、抽籤、定時揭曉與投影'
     await deleteButton.click()
     await expect(hostPage.getByText('活動已刪除。')).toBeVisible()
     await expect(deleteButton).toHaveCount(0)
+    await phonePage.clock.runFor(15_000)
+    await expect(joinedEvent).toHaveCount(0)
+    await expect(phonePage.getByText('已加入的活動會顯示在這裡。')).toBeVisible()
     cleanupEvent = undefined
     await hostPage.getByRole('link', { name: '建立活動' }).click()
     await hostPage.getByLabel('活動名稱').fill('實驗室聖誕交換')
@@ -161,7 +174,7 @@ test('真實 OTP、手機注音、申請審核、抽籤、定時揭曉與投影'
     await hostPage.getByRole('button', { name: '送出參加申請' }).click()
     await expect(hostPage.getByRole('heading', { name: '等待主辦人核准' })).toBeVisible()
 
-    const playerToken = await login(phonePage, inviteURL, playerEmail, used)
+    await phonePage.goto(inviteURL)
     await expect(phonePage.getByLabel('姓名或暱稱')).toHaveCount(0)
     await phonePage.getByLabel('申請密語', { exact: true }).fill('測試松果')
     await phonePage.getByRole('button', { name: '驗證密語' }).tap()

@@ -3,7 +3,7 @@ import { CalendarDays, Clock3, Gift, Snowflake } from 'lucide-react'
 import type { Budget, RevealChange } from './api'
 import { formatBudget, formatDate } from './model.mjs'
 
-export function useRemote<T>(load: () => Promise<T>) {
+export function useRemote<T>(load: () => Promise<T>, refreshEvery?: number) {
   const [data, setData] = useState<T>()
   const [error, setError] = useState('')
   const serial = useRef(0)
@@ -26,8 +26,19 @@ export function useRemote<T>(load: () => Promise<T>) {
 
   useEffect(() => {
     void refresh()
-    return () => { serial.current++ }
-  }, [])
+    const update = () => {
+      if (document.visibilityState === 'visible') void refresh()
+    }
+    const interval = refreshEvery === undefined ? undefined : window.setInterval(update, refreshEvery)
+    if (interval !== undefined) document.addEventListener('visibilitychange', update)
+    return () => {
+      serial.current++
+      if (interval !== undefined) {
+        window.clearInterval(interval)
+        document.removeEventListener('visibilitychange', update)
+      }
+    }
+  }, [refreshEvery])
 
   return { data, error, refresh }
 }

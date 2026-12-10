@@ -68,7 +68,7 @@ function JoinFromLink() {
 }
 
 export function EventHome() {
-  const { data, error, refresh } = useRemote(() => rpc<Home>('home'))
+  const { data, error, refresh } = useRemote(() => rpc<Home>('home'), 15_000)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
   const [feedback, setFeedback] = useState('')
